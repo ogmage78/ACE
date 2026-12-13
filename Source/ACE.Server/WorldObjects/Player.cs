@@ -27,38 +27,42 @@
  * - ACE.DatLoader (portal.dat file parsing)
  * - ACE.Entity (core entity models and enums)
  * - ACE.Server (server managers and network handling)
- * - log4net (logging framework)
+ * - Microsoft.Extensions.Logging (logging via ACE.Common.Logging)
  * - System.Numerics (vector mathematics)
  */
 
 using System;
 using System.Collections.Generic;
-using System.Numerics;                          // Vector3 for 3D position and velocity calculations
-using log4net;                                  // Logging framework for debug, info, warn, and error messages
-using ACE.Common;                               // Shared utility classes and constants
-using ACE.Common.Extensions;                    // Extension methods for common operations
-using ACE.Database;                             // Database manager for authentication and shard data
-using ACE.Database.Models.Auth;                 // Authentication database models (Account)
-using ACE.DatLoader;                            // Portal.dat file loading utilities
-using ACE.DatLoader.FileTypes;                  // Dat file types (MotionTable, CombatManeuverTable, etc.)
-using ACE.Entity;                               // Core entity classes and enums
-using ACE.Entity.Enum;                          // Game enums (CombatMode, MotionStance, etc.)
-using ACE.Entity.Enum.Properties;               // Property enums (PropertyString, PropertyBool, etc.)
-using ACE.Entity.Models;                        // Entity data models
-using ACE.Server.Entity;                        // Server-side entity implementations
-using ACE.Server.Entity.Actions;                // Action chain and delay utilities
-using ACE.Server.Managers;                      // World, Player, and Physics managers
-using ACE.Server.Network;                       // Network session and packet handling
-using ACE.Server.Network.GameEvent.Events;      // Game event packet types
-using ACE.Server.Network.GameMessages.Messages; // Game message packet types
-using ACE.Server.Network.Sequence;              // Network sequence management
-using ACE.Server.Network.Structure;             // Network structure definitions
-using ACE.Server.Physics;                       // Physics engine integration
-using ACE.Server.Physics.Animation;             // Animation system
-using ACE.Server.Physics.Common;                // Physics common utilities
-using ACE.Server.WorldObjects.Managers;         // World object manager classes
-using Character = ACE.Database.Models.Shard.Character; // Database character model alias
-using MotionTable = ACE.DatLoader.FileTypes.MotionTable; // Motion table dat file alias
+using System.Numerics;
+
+using Microsoft.Extensions.Logging;
+
+using ACE.Common;
+using ACE.Common.Extensions;
+using ACE.Common.Logging;
+using ACE.Database;
+using ACE.Database.Models.Auth;
+using ACE.DatLoader;
+using ACE.DatLoader.FileTypes;
+using ACE.Entity;
+using ACE.Entity.Enum;
+using ACE.Entity.Enum.Properties;
+using ACE.Entity.Models;
+using ACE.Server.Entity;
+using ACE.Server.Entity.Actions;
+using ACE.Server.Managers;
+using ACE.Server.Network;
+using ACE.Server.Network.GameEvent.Events;
+using ACE.Server.Network.GameMessages.Messages;
+using ACE.Server.Network.Sequence;
+using ACE.Server.Network.Structure;
+using ACE.Server.Physics;
+using ACE.Server.Physics.Animation;
+using ACE.Server.Physics.Common;
+using ACE.Server.WorldObjects.Managers;
+
+using Character = ACE.Database.Models.Shard.Character;
+using MotionTable = ACE.DatLoader.FileTypes.MotionTable;
 
 namespace ACE.Server.WorldObjects
 {
@@ -70,7 +74,7 @@ namespace ACE.Server.WorldObjects
         /// <summary>
         /// Logger instance for this class, used for debugging and monitoring player actions
         /// </summary>
-        private static readonly ILog log = LogManager.GetLogger(System.Reflection.MethodBase.GetCurrentMethod().DeclaringType);
+        private static readonly ILogger log = LogManager.GetLogger(System.Reflection.MethodBase.GetCurrentMethod().DeclaringType);
 
         /// <summary>
         /// The authenticated account this player belongs to
@@ -992,10 +996,14 @@ namespace ACE.Server.WorldObjects
         public void ForceLogoff()
         {
             if (!ForcedLogOffRequested) return;
-            log.WarnFormat("[LOGOUT] Executing ForcedLogoff for Account {0} with character {1} (0x{2}) at {3}.", Account.AccountName, Name, Guid, DateTime.Now.ToCommonString());
+
+            log.LogWarning("[LOGOUT] Executing ForcedLogoff for Account {AccountName} with character {Name} (0x{Guid}) at {Now}.", Account.AccountName, Name, Guid, DateTime.Now.ToCommonString());
+
             FinalizeLogout();
             ForcedLogOffRequested = false;
         }
+
+        private bool logoutFinalized;
 
         /// <summary>
         /// Performs final cleanup and database synchronization for logout
@@ -1003,6 +1011,13 @@ namespace ACE.Server.WorldObjects
         private void FinalizeLogout()
         {
             PlayerManager.RemovePlayerFromFinalLogoffQueue(this);
+
+            // A player can get here twice: after a death early in the logout, and when its session is dropped after a forced logoff.
+            if (logoutFinalized)
+                return;
+
+            logoutFinalized = true;
+
             CurrentLandblock?.RemoveWorldObject(Guid, false);
 
             /// <summary>
@@ -1020,7 +1035,7 @@ namespace ACE.Server.WorldObjects
             /// </summary>
             PlayerManager.SwitchPlayerFromOnlineToOffline(this);
 
-            log.DebugFormat("[LOGOUT] Account {0} exited the world with character {1} (0x{2}) at {3}.", Account.AccountName, Name, Guid, DateTime.Now.ToCommonString());
+            log.LogDebug("[LOGOUT] Account {AccountName} exited the world with character {Name} (0x{Guid}) at {Now}.", Account.AccountName, Name, Guid, DateTime.Now.ToCommonString());
         }
 
         /// <summary>
